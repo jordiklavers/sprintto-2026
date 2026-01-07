@@ -1,4 +1,4 @@
-console.log("vacature.js loaded");
+console.log("vacature.js");
 
 document.addEventListener("DOMContentLoaded", function () {
   gsap.registerPlugin(CustomEase, ScrollTrigger, Draggable, InertiaPlugin);
