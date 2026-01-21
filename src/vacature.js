@@ -182,30 +182,39 @@ function initFlickCards() {
           opacity: cfg.o,
         });
 
-        // Video control gebaseerd op active status
-        const playerInCard = card.querySelector("[data-bunny-player-init]");
-        if (playerInCard) {
-          const video = playerInCard.querySelector("video");
-
-          if (status === "active") {
-            // Trigger play via control button (werkt met lazy loading)
+        if (status === "active") {
+          const playerInCard = card.querySelector("[data-bunny-player-init]");
+          if (playerInCard) {
+            const video = playerInCard.querySelector("video");
             const playControl = playerInCard.querySelector(
               "[data-player-control='playpause'], [data-player-control='play']"
             );
-
-            if (playControl) {
-              // Kleine delay om GSAP animatie te laten beginnen
-              setTimeout(() => {
-                playControl.click();
-              }, 100);
-            } else if (video) {
-              // Fallback: direct video play
-              setTimeout(() => {
-                video.play().catch(() => {});
-              }, 100);
+        
+            if (playControl && video) {
+              // Wacht tot video klaar is om af te spelen
+              const attemptPlay = () => {
+                if (video.readyState >= 2) {
+                  // Video is geladen
+                  playControl.click();
+                } else {
+                  // Wacht op canplay event
+                  video.addEventListener('canplay', () => {
+                    playControl.click();
+                  }, { once: true });
+                  
+                  // Trigger de attachment door eerste click
+                  playControl.click();
+                }
+              };
+        
+              setTimeout(attemptPlay, 100);
             }
-          } else {
-            // Pause video wanneer card niet actief is
+          }
+        } else {
+          // Pause video wanneer card niet actief is
+          const playerInCard = card.querySelector("[data-bunny-player-init]");
+          if (playerInCard) {
+            const video = playerInCard.querySelector("video");
             if (video && !video.paused) {
               video.pause();
             }
@@ -323,11 +332,11 @@ function initBunnyPlayerBasic() {
 
       try {
         video.pause();
-      } catch (_) {}
+      } catch (_) { }
       try {
         video.removeAttribute("src");
         video.load();
-      } catch (_) {}
+      } catch (_) { }
 
       // Attribute helpers
       function setStatus(s) {
@@ -407,7 +416,7 @@ function initBunnyPlayerBasic() {
         if (player._hls) {
           try {
             player._hls.destroy();
-          } catch (_) {}
+          } catch (_) { }
           player._hls = null;
         }
 
@@ -624,7 +633,7 @@ function initBunnyPlayerBasic() {
   // Helper: safe programmatic play
   function safePlay(video) {
     var p = video.play();
-    if (p && typeof p.then === "function") p.catch(function () {});
+    if (p && typeof p.then === "function") p.catch(function () { });
   }
 
   // Helper: simple URL resolver
@@ -660,13 +669,13 @@ function initBunnyPlayerBasic() {
           tmp.on(Hls.Events.ERROR, function () {
             try {
               tmp.destroy();
-            } catch (_) {}
+            } catch (_) { }
             resolve(out);
           });
           tmp.on(Hls.Events.LEVEL_LOADED, function () {
             try {
               tmp.destroy();
-            } catch (_) {}
+            } catch (_) { }
             resolve(out);
           });
 
@@ -761,11 +770,11 @@ function initBunnyLightboxPlayer() {
 
   try {
     video.pause();
-  } catch (_) {}
+  } catch (_) { }
   try {
     video.removeAttribute("src");
     video.load();
-  } catch (_) {}
+  } catch (_) { }
 
   // Attribute helpers (collapsed)
   function setAttr(el, name, val) {
@@ -962,7 +971,7 @@ function initBunnyLightboxPlayer() {
     if (player._hls) {
       try {
         player._hls.destroy();
-      } catch (_) {}
+      } catch (_) { }
       player._hls = null;
     }
     if (timeDurationEls.length) setText(timeDurationEls, "00:00");
@@ -1006,11 +1015,11 @@ function initBunnyLightboxPlayer() {
     if (!same) {
       try {
         if (!video.paused && !video.ended) video.pause();
-      } catch (_) {}
+      } catch (_) { }
       if (player._hls) {
         try {
           player._hls.destroy();
-        } catch (_) {}
+        } catch (_) { }
         player._hls = null;
       }
       isAttached = false;
@@ -1031,7 +1040,7 @@ function initBunnyLightboxPlayer() {
     } else {
       try {
         if (!video.paused && !video.ended) video.pause();
-      } catch (_) {}
+      } catch (_) { }
       setActivated(false);
       setStatus("paused");
     }
@@ -1371,11 +1380,11 @@ function initBunnyLightboxPlayer() {
       } else {
         hasPlayed = video.currentTime > 0;
       }
-    } catch (_) {}
+    } catch (_) { }
 
     try {
       if (!video.paused && !video.ended) video.pause();
-    } catch (_) {}
+    } catch (_) { }
 
     setActivated(false);
     setStatus(hasPlayed ? "paused" : "idle");
@@ -1433,7 +1442,7 @@ function initBunnyLightboxPlayer() {
   // Helper: Safe programmatic play
   function safePlay(video) {
     var p = video.play();
-    if (p && typeof p.then === "function") p.catch(function () {});
+    if (p && typeof p.then === "function") p.catch(function () { });
   }
 
   // Helper: Ready status guard
@@ -1538,7 +1547,7 @@ function initBunnyLightboxPlayer() {
           }
           if (bestW && bestH) apply(bestW, bestH);
         })
-        .catch(function () {});
+        .catch(function () { });
     });
   }
 }
@@ -1654,8 +1663,8 @@ function initSliders() {
     // If enabled, get the autoplay duration (in seconds) from the separate attribute.
     const autoplayDuration = autoplayEnabled
       ? parseFloat(
-          sliderWrapper.getAttribute("data-slider-autoplay-duration")
-        ) || 0
+        sliderWrapper.getAttribute("data-slider-autoplay-duration")
+      ) || 0
       : 0;
 
     // Dynamically assign unique IDs to slides
@@ -1828,7 +1837,7 @@ function horizontalLoop(items, config) {
         startX +
         spaceBefore[0] +
         items[length - 1].offsetWidth *
-          gsap.getProperty(items[length - 1], "scaleX") +
+        gsap.getProperty(items[length - 1], "scaleX") +
         (parseFloat(config.paddingRight) || 0),
       populateWidths = () => {
         let b1 = container.getBoundingClientRect(),
@@ -1837,7 +1846,7 @@ function horizontalLoop(items, config) {
           widths[i] = parseFloat(gsap.getProperty(el, "width", "px"));
           xPercents[i] = snap(
             (parseFloat(gsap.getProperty(el, "x", "px")) / widths[i]) * 100 +
-              gsap.getProperty(el, "xPercent")
+            gsap.getProperty(el, "xPercent")
           );
           b2 = el.getBoundingClientRect();
           spaceBefore[i] = b2.left - (i ? b1.right : b1.left);
@@ -1857,8 +1866,8 @@ function horizontalLoop(items, config) {
           times.forEach((t, i) => {
             times[i] = timeWrap(
               tl.labels["label" + i] +
-                (tl.duration() * widths[i]) / 2 / totalWidth -
-                timeOffset
+              (tl.duration() * widths[i]) / 2 / totalWidth -
+              timeOffset
             );
           });
       },
