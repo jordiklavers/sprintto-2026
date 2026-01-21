@@ -7,8 +7,8 @@ document.addEventListener("DOMContentLoaded", function () {
   floatingVacatureCTA();
   initAccordionCSS();
   initVacatureHeroSwiper();
+  initBunnyPlayerBasic(); // Must run before initFlickCards
   initFlickCards();
-  initBunnyPlayerBasic();
   initBunnyLightboxPlayer();
   initSwipers();
   initSliders();
@@ -125,6 +125,7 @@ function initFlickCards() {
     const cards = Array.from(list.querySelectorAll("[data-flick-cards-item]"));
     const total = cards.length;
     let activeIndex = 0;
+    let hasUserInteracted = false; // Track if user has interacted with the slider
 
     const sliderWidth = slider.offsetWidth;
     const threshold = 0.1;
@@ -159,7 +160,7 @@ function initFlickCards() {
       }
     }
 
-    function renderCards(currentIndex) {
+    function renderCards(currentIndex, shouldAutoPlay = true) {
       cards.forEach((card, i) => {
         const cfg = getConfig(i, currentIndex);
         let status;
@@ -187,54 +188,50 @@ function initFlickCards() {
         if (playerInCard) {
           const video = playerInCard.querySelector("video");
 
-          if (status === "active") {
-            // Check of video lazy loading gebruikt
-            const lazyMode = playerInCard.getAttribute("data-player-lazy");
-            const isLazy = lazyMode === "true" || lazyMode === "meta";
-
-            // Trigger play via control button
+          if (status === "active" && shouldAutoPlay && hasUserInteracted) {
             const playControl = playerInCard.querySelector(
               "[data-player-control='playpause'], [data-player-control='play']"
             );
 
             if (playControl) {
-              // Voor lazy videos: wacht tot video source is geladen
-              if (isLazy && video && !video.src) {
-                const checkReady = setInterval(() => {
-                  if (video.src || video.readyState > 0) {
-                    clearInterval(checkReady);
-                    playControl.click();
-                  }
-                }, 50);
-
-                // Trigger de attachment door de click (initieert lazy loading)
-                playControl.click();
-
-                // Timeout als fallback (na 2 seconden stoppen met checken)
-                setTimeout(() => clearInterval(checkReady), 2000);
-              } else {
-                // Normale video's: direct afspelen
-                setTimeout(() => {
+              // Small delay to ensure GSAP animation has started
+              setTimeout(() => {
+                // Check state at execution time, not scheduling time
+                const currentStatus = playerInCard.getAttribute("data-player-status");
+                const isActivated = playerInCard.getAttribute("data-player-activated") === "true";
+                const wasManuallyPaused = isActivated && currentStatus === "paused";
+                
+                // Only auto-play if video is paused AND wasn't manually paused
+                if (video && (video.paused || video.ended) && !wasManuallyPaused) {
                   playControl.click();
-                }, 100);
-              }
+                }
+              }, 150);
             } else if (video) {
               // Fallback: direct video play
               setTimeout(() => {
-                video.play().catch(() => { });
-              }, 100);
+                const currentStatus = playerInCard.getAttribute("data-player-status");
+                const isActivated = playerInCard.getAttribute("data-player-activated") === "true";
+                const wasManuallyPaused = isActivated && currentStatus === "paused";
+                
+                if ((video.paused || video.ended) && !wasManuallyPaused) {
+                  video.play().catch(() => { });
+                }
+              }, 150);
             }
-          } else {
+          } else if (status !== "active") {
             // Pause video wanneer card niet actief is
             if (video && !video.paused) {
               video.pause();
+              // Reset activated state so it can auto-play when becoming active again
+              playerInCard.setAttribute("data-player-activated", "false");
             }
           }
         }
       });
     }
 
-    renderCards(activeIndex);
+    // Initial render without auto-play
+    renderCards(activeIndex, false);
 
     let pressClientX = 0;
     let pressClientY = 0;
@@ -246,6 +243,7 @@ function initFlickCards() {
       inertia: false,
 
       onPress() {
+        hasUserInteracted = true; // Mark user interaction
         pressClientX = this.pointerEvent.clientX;
         pressClientY = this.pointerEvent.clientY;
         slider.setAttribute("data-flick-drag-status", "grabbing");
@@ -420,7 +418,7 @@ function initBunnyPlayerBasic() {
       var isAttached = false;
       var userInteracted = false;
       var lastPauseBy = ""; // 'io' | 'manual' | ''
-      function attachMediaOnce() {
+      function attachMediaOnce(shouldAutoPlay) {
         if (isAttached) return;
         isAttached = true;
 
@@ -431,13 +429,20 @@ function initBunnyPlayerBasic() {
           player._hls = null;
         }
 
+        function onMediaReady() {
+          readyIfIdle(player, pendingPlay);
+          // Auto-play if requested (for lazy videos that had play triggered)
+          if (shouldAutoPlay || pendingPlay) {
+            safePlay(video);
+          }
+        }
+
         if (isSafariNative) {
           video.preload = isLazyTrue || isLazyMeta ? "auto" : video.preload;
           video.src = src;
           video.addEventListener(
             "loadedmetadata",
             function () {
-              readyIfIdle(player, pendingPlay);
               if (updateSize === "true")
                 setBeforeRatio(
                   player,
@@ -445,6 +450,7 @@ function initBunnyPlayerBasic() {
                   video.videoWidth,
                   video.videoHeight
                 );
+              onMediaReady();
             },
             { once: true }
           );
@@ -455,18 +461,19 @@ function initBunnyPlayerBasic() {
             hls.loadSource(src);
           });
           hls.on(Hls.Events.MANIFEST_PARSED, function () {
-            readyIfIdle(player, pendingPlay);
             if (updateSize === "true") {
               var lvls = hls.levels || [];
               var best = bestLevel(lvls);
               if (best && best.width && best.height)
                 setBeforeRatio(player, updateSize, best.width, best.height);
             }
+            onMediaReady();
           });
           player._hls = hls;
         } else {
           // Fallback if not HLS
           video.src = src;
+          video.addEventListener("loadedmetadata", onMediaReady, { once: true });
         }
       }
 
@@ -484,11 +491,16 @@ function initBunnyPlayerBasic() {
       function togglePlay() {
         userInteracted = true;
         if (video.paused || video.ended) {
-          if ((isLazyTrue || isLazyMeta) && !isAttached) attachMediaOnce();
           pendingPlay = true;
           lastPauseBy = "";
           setStatus("loading");
-          safePlay(video);
+          if ((isLazyTrue || isLazyMeta) && !isAttached) {
+            // For lazy videos, attach and let onMediaReady handle play
+            attachMediaOnce(true);
+          } else {
+            // For non-lazy or already attached, play directly
+            safePlay(video);
+          }
         } else {
           lastPauseBy = "manual";
           video.pause();
@@ -581,9 +593,12 @@ function initBunnyPlayerBasic() {
             entries.forEach(function (entry) {
               var inView = entry.isIntersecting && entry.intersectionRatio > 0;
               if (inView) {
-                if ((isLazyTrue || isLazyMeta) && !isAttached)
-                  attachMediaOnce();
-                if (
+                if ((isLazyTrue || isLazyMeta) && !isAttached) {
+                  pendingPlay = true;
+                  setStatus("loading");
+                  attachMediaOnce(true);
+                  lastPauseBy = "";
+                } else if (
                   lastPauseBy === "io" ||
                   (video.paused && lastPauseBy !== "manual")
                 ) {
