@@ -1,14 +1,15 @@
-console.log("vacature.js");
+console.log('testststst')
 
 document.addEventListener("DOMContentLoaded", function () {
   gsap.registerPlugin(CustomEase, ScrollTrigger, Draggable, InertiaPlugin);
 
   initDetectScrollingDirectionCTA();
+  initModalBasic();
   floatingVacatureCTA();
   initAccordionCSS();
   initVacatureHeroSwiper();
-  initBunnyPlayerBasic(); // Must run before initFlickCards
   initFlickCards();
+  initBunnyPlayerBasic();
   initBunnyLightboxPlayer();
   initSwipers();
   initSliders();
@@ -40,6 +41,54 @@ function initDetectScrollingDirectionCTA() {
       // lastScrollTop = nowScrollTop;
     }
   });
+}
+
+function initModalBasic() {
+
+  const modalGroup = document.querySelector('[data-modal-group-status]');
+  const modals = document.querySelectorAll('[data-modal-name]');
+  const modalTargets = document.querySelectorAll('[data-modal-target]');
+
+  // Open modal
+  modalTargets.forEach((modalTarget) => {
+    modalTarget.addEventListener('click', function () {
+      const modalTargetName = this.getAttribute('data-modal-target');
+
+      // Close all modals
+      modalTargets.forEach((target) => target.setAttribute('data-modal-status', 'not-active'));
+      modals.forEach((modal) => modal.setAttribute('data-modal-status', 'not-active'));
+
+      // Activate clicked modal
+      document.querySelector(`[data-modal-target="${modalTargetName}"]`).setAttribute('data-modal-status', 'active');
+      document.querySelector(`[data-modal-name="${modalTargetName}"]`).setAttribute('data-modal-status', 'active');
+
+      // Set group to active
+      if (modalGroup) {
+        modalGroup.setAttribute('data-modal-group-status', 'active');
+      }
+    });
+  });
+
+  // Close modal
+  document.querySelectorAll('[data-modal-close]').forEach((closeBtn) => {
+    closeBtn.addEventListener('click', closeAllModals);
+  });
+
+  // Close modal on `Escape` key
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') {
+      closeAllModals();
+    }
+  });
+
+  // Function to close all modals
+  function closeAllModals() {
+    modalTargets.forEach((target) => target.setAttribute('data-modal-status', 'not-active'));
+    
+    if (modalGroup) {
+      modalGroup.setAttribute('data-modal-group-status', 'not-active');
+    }
+  }
 }
 
 function floatingVacatureCTA() {
@@ -125,7 +174,6 @@ function initFlickCards() {
     const cards = Array.from(list.querySelectorAll("[data-flick-cards-item]"));
     const total = cards.length;
     let activeIndex = 0;
-    let hasUserInteracted = false; // Track if user has interacted with the slider
 
     const sliderWidth = slider.offsetWidth;
     const threshold = 0.1;
@@ -160,7 +208,7 @@ function initFlickCards() {
       }
     }
 
-    function renderCards(currentIndex, shouldAutoPlay = true) {
+    function renderCards(currentIndex, manageVideo = true) {
       cards.forEach((card, i) => {
         const cfg = getConfig(i, currentIndex);
         let status;
@@ -184,54 +232,40 @@ function initFlickCards() {
         });
 
         // Video control gebaseerd op active status
-        const playerInCard = card.querySelector("[data-bunny-player-init]");
+        const playerInCard = manageVideo
+          ? card.querySelector("[data-bunny-player-init]")
+          : null;
         if (playerInCard) {
           const video = playerInCard.querySelector("video");
 
-          if (status === "active" && shouldAutoPlay && hasUserInteracted) {
+          if (status === "active") {
+            // Trigger play via control button (werkt met lazy loading)
             const playControl = playerInCard.querySelector(
               "[data-player-control='playpause'], [data-player-control='play']"
             );
 
             if (playControl) {
-              // Small delay to ensure GSAP animation has started
+              // Kleine delay om GSAP animatie te laten beginnen
               setTimeout(() => {
-                // Check state at execution time, not scheduling time
-                const currentStatus = playerInCard.getAttribute("data-player-status");
-                const isActivated = playerInCard.getAttribute("data-player-activated") === "true";
-                const wasManuallyPaused = isActivated && currentStatus === "paused";
-                
-                // Only auto-play if video is paused AND wasn't manually paused
-                if (video && (video.paused || video.ended) && !wasManuallyPaused) {
-                  playControl.click();
-                }
-              }, 150);
+                playControl.click();
+              }, 100);
             } else if (video) {
               // Fallback: direct video play
               setTimeout(() => {
-                const currentStatus = playerInCard.getAttribute("data-player-status");
-                const isActivated = playerInCard.getAttribute("data-player-activated") === "true";
-                const wasManuallyPaused = isActivated && currentStatus === "paused";
-                
-                if ((video.paused || video.ended) && !wasManuallyPaused) {
-                  video.play().catch(() => { });
-                }
-              }, 150);
+                video.play().catch(() => {});
+              }, 100);
             }
-          } else if (status !== "active") {
+          } else {
             // Pause video wanneer card niet actief is
             if (video && !video.paused) {
               video.pause();
-              // Reset activated state so it can auto-play when becoming active again
-              playerInCard.setAttribute("data-player-activated", "false");
             }
           }
         }
       });
     }
 
-    // Initial render without auto-play
-    renderCards(activeIndex, false);
+    renderCards(activeIndex);
 
     let pressClientX = 0;
     let pressClientY = 0;
@@ -243,7 +277,6 @@ function initFlickCards() {
       inertia: false,
 
       onPress() {
-        hasUserInteracted = true; // Mark user interaction
         pressClientX = this.pointerEvent.clientX;
         pressClientY = this.pointerEvent.clientY;
         slider.setAttribute("data-flick-drag-status", "grabbing");
@@ -289,8 +322,9 @@ function initFlickCards() {
           activeIndex = (activeIndex + shift + total) % total;
           renderCards(activeIndex);
         } else {
-          // Geen shift, maar render opnieuw om video state te checken
-          renderCards(activeIndex);
+          // Geen shift: alleen kaartposities herstellen, video-state niet aanraken.
+          // De tap-to-toggle wordt al door de synthetische click afgehandeld.
+          renderCards(activeIndex, false);
         }
 
         gsap.to(this.target, {
@@ -341,11 +375,11 @@ function initBunnyPlayerBasic() {
 
       try {
         video.pause();
-      } catch (_) { }
+      } catch (_) {}
       try {
         video.removeAttribute("src");
         video.load();
-      } catch (_) { }
+      } catch (_) {}
 
       // Attribute helpers
       function setStatus(s) {
@@ -418,23 +452,15 @@ function initBunnyPlayerBasic() {
       var isAttached = false;
       var userInteracted = false;
       var lastPauseBy = ""; // 'io' | 'manual' | ''
-      function attachMediaOnce(shouldAutoPlay) {
+      function attachMediaOnce() {
         if (isAttached) return;
         isAttached = true;
 
         if (player._hls) {
           try {
             player._hls.destroy();
-          } catch (_) { }
+          } catch (_) {}
           player._hls = null;
-        }
-
-        function onMediaReady() {
-          readyIfIdle(player, pendingPlay);
-          // Auto-play if requested (for lazy videos that had play triggered)
-          if (shouldAutoPlay || pendingPlay) {
-            safePlay(video);
-          }
         }
 
         if (isSafariNative) {
@@ -443,6 +469,7 @@ function initBunnyPlayerBasic() {
           video.addEventListener(
             "loadedmetadata",
             function () {
+              readyIfIdle(player, pendingPlay);
               if (updateSize === "true")
                 setBeforeRatio(
                   player,
@@ -450,7 +477,6 @@ function initBunnyPlayerBasic() {
                   video.videoWidth,
                   video.videoHeight
                 );
-              onMediaReady();
             },
             { once: true }
           );
@@ -461,19 +487,18 @@ function initBunnyPlayerBasic() {
             hls.loadSource(src);
           });
           hls.on(Hls.Events.MANIFEST_PARSED, function () {
+            readyIfIdle(player, pendingPlay);
             if (updateSize === "true") {
               var lvls = hls.levels || [];
               var best = bestLevel(lvls);
               if (best && best.width && best.height)
                 setBeforeRatio(player, updateSize, best.width, best.height);
             }
-            onMediaReady();
           });
           player._hls = hls;
         } else {
           // Fallback if not HLS
           video.src = src;
-          video.addEventListener("loadedmetadata", onMediaReady, { once: true });
         }
       }
 
@@ -491,16 +516,11 @@ function initBunnyPlayerBasic() {
       function togglePlay() {
         userInteracted = true;
         if (video.paused || video.ended) {
+          if ((isLazyTrue || isLazyMeta) && !isAttached) attachMediaOnce();
           pendingPlay = true;
           lastPauseBy = "";
           setStatus("loading");
-          if ((isLazyTrue || isLazyMeta) && !isAttached) {
-            // For lazy videos, attach and let onMediaReady handle play
-            attachMediaOnce(true);
-          } else {
-            // For non-lazy or already attached, play directly
-            safePlay(video);
-          }
+          safePlay(video);
         } else {
           lastPauseBy = "manual";
           video.pause();
@@ -593,12 +613,9 @@ function initBunnyPlayerBasic() {
             entries.forEach(function (entry) {
               var inView = entry.isIntersecting && entry.intersectionRatio > 0;
               if (inView) {
-                if ((isLazyTrue || isLazyMeta) && !isAttached) {
-                  pendingPlay = true;
-                  setStatus("loading");
-                  attachMediaOnce(true);
-                  lastPauseBy = "";
-                } else if (
+                if ((isLazyTrue || isLazyMeta) && !isAttached)
+                  attachMediaOnce();
+                if (
                   lastPauseBy === "io" ||
                   (video.paused && lastPauseBy !== "manual")
                 ) {
@@ -659,7 +676,7 @@ function initBunnyPlayerBasic() {
   // Helper: safe programmatic play
   function safePlay(video) {
     var p = video.play();
-    if (p && typeof p.then === "function") p.catch(function () { });
+    if (p && typeof p.then === "function") p.catch(function () {});
   }
 
   // Helper: simple URL resolver
@@ -695,13 +712,13 @@ function initBunnyPlayerBasic() {
           tmp.on(Hls.Events.ERROR, function () {
             try {
               tmp.destroy();
-            } catch (_) { }
+            } catch (_) {}
             resolve(out);
           });
           tmp.on(Hls.Events.LEVEL_LOADED, function () {
             try {
               tmp.destroy();
-            } catch (_) { }
+            } catch (_) {}
             resolve(out);
           });
 
@@ -796,11 +813,11 @@ function initBunnyLightboxPlayer() {
 
   try {
     video.pause();
-  } catch (_) { }
+  } catch (_) {}
   try {
     video.removeAttribute("src");
     video.load();
-  } catch (_) { }
+  } catch (_) {}
 
   // Attribute helpers (collapsed)
   function setAttr(el, name, val) {
@@ -997,7 +1014,7 @@ function initBunnyLightboxPlayer() {
     if (player._hls) {
       try {
         player._hls.destroy();
-      } catch (_) { }
+      } catch (_) {}
       player._hls = null;
     }
     if (timeDurationEls.length) setText(timeDurationEls, "00:00");
@@ -1041,11 +1058,11 @@ function initBunnyLightboxPlayer() {
     if (!same) {
       try {
         if (!video.paused && !video.ended) video.pause();
-      } catch (_) { }
+      } catch (_) {}
       if (player._hls) {
         try {
           player._hls.destroy();
-        } catch (_) { }
+        } catch (_) {}
         player._hls = null;
       }
       isAttached = false;
@@ -1066,7 +1083,7 @@ function initBunnyLightboxPlayer() {
     } else {
       try {
         if (!video.paused && !video.ended) video.pause();
-      } catch (_) { }
+      } catch (_) {}
       setActivated(false);
       setStatus("paused");
     }
@@ -1406,11 +1423,11 @@ function initBunnyLightboxPlayer() {
       } else {
         hasPlayed = video.currentTime > 0;
       }
-    } catch (_) { }
+    } catch (_) {}
 
     try {
       if (!video.paused && !video.ended) video.pause();
-    } catch (_) { }
+    } catch (_) {}
 
     setActivated(false);
     setStatus(hasPlayed ? "paused" : "idle");
@@ -1468,7 +1485,7 @@ function initBunnyLightboxPlayer() {
   // Helper: Safe programmatic play
   function safePlay(video) {
     var p = video.play();
-    if (p && typeof p.then === "function") p.catch(function () { });
+    if (p && typeof p.then === "function") p.catch(function () {});
   }
 
   // Helper: Ready status guard
@@ -1573,14 +1590,27 @@ function initBunnyLightboxPlayer() {
           }
           if (bestW && bestH) apply(bestW, bestH);
         })
-        .catch(function () { });
+        .catch(function () {});
     });
   }
 }
 
+function ensureMinimumSlides(swiperWrapper, minSlides = 6) {
+
+  let slides = swiperWrapper.querySelectorAll(".swiper-slide");
+
+  while (slides.length < minSlides) {
+
+    slides.forEach((slide) => {
+      const clone = slide.cloneNode(true);
+      swiperWrapper.appendChild(clone);
+    });
+
+    slides = swiperWrapper.querySelectorAll(".swiper-slide");
+  }
+}
+
 function initVacatureHeroSwiper() {
-  // ❌ Niet runnen op mobiel
-  if (window.innerWidth < 768) return;
 
   const swiperEl = document.querySelector(".swiper.is-vacature-hero-slider");
   if (!swiperEl) return;
@@ -1588,43 +1618,54 @@ function initVacatureHeroSwiper() {
   const swiperWrapper = swiperEl.querySelector(".swiper-wrapper");
   if (!swiperWrapper) return;
 
-  // Pak de bunny player
-  const bunnyPlayer = document.querySelector(".vacature-header_bunny-player");
-  if (!bunnyPlayer) {
-    console.warn("vacature-header_bunny-player niet gevonden");
-    startSwiper();
-    return;
+  const isMobile = window.innerWidth < 768;
+
+  // Alleen desktop video toevoegen
+  if (!isMobile) {
+
+    const bunnyPlayer = document.querySelector(".vacature-header_bunny-player");
+
+    if (bunnyPlayer) {
+
+      const slide = document.createElement("div");
+      slide.classList.add(
+        "swiper-slide",
+        "is-vacature-hero-slider",
+        "w-dyn-item"
+      );
+
+      const centeredWrapper = document.createElement("div");
+      centeredWrapper.classList.add("centered-slider-wrapper");
+
+      centeredWrapper.prepend(bunnyPlayer);
+      slide.prepend(centeredWrapper);
+
+      swiperWrapper.prepend(slide);
+    }
   }
 
-  // Maak swiper-slide
-  const slide = document.createElement("div");
-  slide.classList.add("swiper-slide", "is-vacature-hero-slider", "w-dyn-item");
+  // Forceer genoeg slides voor loop
+  ensureMinimumSlides(swiperWrapper, 6);
 
-  // Maak centered-slider-wrapper
-  const centeredWrapper = document.createElement("div");
-  centeredWrapper.classList.add("centered-slider-wrapper");
-
-  // Bouw structuur
-  centeredWrapper.prepend(bunnyPlayer);
-  slide.prepend(centeredWrapper);
-  swiperWrapper.prepend(slide);
-
-  // Init swiper pas NA DOM-aanpassing
   startSwiper();
 }
 
 function startSwiper() {
+
   new Swiper(".swiper.is-vacature-hero-slider", {
     spaceBetween: 24,
     loop: true,
 
     breakpoints: {
       0: {
-        slidesPerView: 1,
+        slidesPerView: 1.75,
+        centeredSlides: true,
       },
+
       768: {
         slidesPerView: 2,
       },
+
       1024: {
         slidesPerView: 3.25,
       },
@@ -1634,9 +1675,11 @@ function startSwiper() {
 
 function initSwipers() {
   const stappenSwiper = new Swiper(".swiper.is-vacature-stappen", {
+    createElements: true,
     slidesOffsetBefore: 16,
     slidesOffsetAfter: 16,
     slideToClickedSlide: true,
+    pagination: true,
     breakpoints: {
       0: {
         slidesPerView: 1.05,
@@ -1689,8 +1732,8 @@ function initSliders() {
     // If enabled, get the autoplay duration (in seconds) from the separate attribute.
     const autoplayDuration = autoplayEnabled
       ? parseFloat(
-        sliderWrapper.getAttribute("data-slider-autoplay-duration")
-      ) || 0
+          sliderWrapper.getAttribute("data-slider-autoplay-duration")
+        ) || 0
       : 0;
 
     // Dynamically assign unique IDs to slides
@@ -1863,7 +1906,7 @@ function horizontalLoop(items, config) {
         startX +
         spaceBefore[0] +
         items[length - 1].offsetWidth *
-        gsap.getProperty(items[length - 1], "scaleX") +
+          gsap.getProperty(items[length - 1], "scaleX") +
         (parseFloat(config.paddingRight) || 0),
       populateWidths = () => {
         let b1 = container.getBoundingClientRect(),
@@ -1872,7 +1915,7 @@ function horizontalLoop(items, config) {
           widths[i] = parseFloat(gsap.getProperty(el, "width", "px"));
           xPercents[i] = snap(
             (parseFloat(gsap.getProperty(el, "x", "px")) / widths[i]) * 100 +
-            gsap.getProperty(el, "xPercent")
+              gsap.getProperty(el, "xPercent")
           );
           b2 = el.getBoundingClientRect();
           spaceBefore[i] = b2.left - (i ? b1.right : b1.left);
@@ -1892,8 +1935,8 @@ function horizontalLoop(items, config) {
           times.forEach((t, i) => {
             times[i] = timeWrap(
               tl.labels["label" + i] +
-              (tl.duration() * widths[i]) / 2 / totalWidth -
-              timeOffset
+                (tl.duration() * widths[i]) / 2 / totalWidth -
+                timeOffset
             );
           });
       },
