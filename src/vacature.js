@@ -265,7 +265,34 @@ function initFlickCards() {
       });
     }
 
-    renderCards(activeIndex);
+    // Render positions only on load; playback starts when scrolled into view.
+    renderCards(activeIndex, false);
+
+    // Play the active card only while the slider is in view, pause when it leaves.
+    function setActiveCardPlaying(play) {
+      const activeCard = cards[activeIndex];
+      if (!activeCard) return;
+      const playerInCard = activeCard.querySelector("[data-bunny-player-init]");
+      if (!playerInCard) return;
+      const video = playerInCard.querySelector("video");
+      if (play) {
+        if (video && !video.paused) return; // already playing
+        const playControl = playerInCard.querySelector(
+          "[data-player-control='playpause'], [data-player-control='play']"
+        );
+        if (playControl) playControl.click();
+        else if (video) video.play().catch(() => {});
+      } else if (video && !video.paused) {
+        video.pause();
+      }
+    }
+
+    new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => setActiveCardPlaying(entry.isIntersecting));
+      },
+      { threshold: 0.25 }
+    ).observe(slider);
 
     let pressClientX = 0;
     let pressClientY = 0;
@@ -402,8 +429,11 @@ function initBunnyPlayerBasic() {
       // Used to suppress 'ready' flicker when user just pressed play in lazy modes
       var pendingPlay = false;
 
-      // Autoplay forces muted + loop; IO will drive play/pause
-      video.muted = !!autoplay;
+      // Autoplay forces muted + loop; IO will drive play/pause.
+      // Honor an initial data-player-muted="true" so a slider can auto-play the
+      // video without a user gesture (browsers block unmuted programmatic play).
+      var initialMuted = player.getAttribute("data-player-muted") === "true";
+      video.muted = autoplay || initialMuted;
       if (autoplay) video.loop = true;
 
       video.setAttribute("muted", "");
@@ -676,7 +706,19 @@ function initBunnyPlayerBasic() {
   // Helper: safe programmatic play
   function safePlay(video) {
     var p = video.play();
-    if (p && typeof p.then === "function") p.catch(function () {});
+    if (p && typeof p.then === "function") {
+      p.catch(function () {
+        // Unmuted programmatic play is blocked without a user gesture; mute and
+        // retry so the auto-played slider video isn't stuck on the loading state.
+        if (!video.muted) {
+          video.muted = true;
+          var pl = video.closest("[data-bunny-player-init]");
+          if (pl) pl.setAttribute("data-player-muted", "true");
+          var p2 = video.play();
+          if (p2 && typeof p2.then === "function") p2.catch(function () {});
+        }
+      });
+    }
   }
 
   // Helper: simple URL resolver
